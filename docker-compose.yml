@@ -1,0 +1,249 @@
+services:
+
+  # ==============================================================
+  # POSTGRESQL
+  # ==============================================================
+
+  postgres:
+    image: postgres:16-alpine
+    container_name: tripai_postgres
+    restart: unless-stopped
+
+    environment:
+      POSTGRES_USER: travel_user
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_DB: travel_db
+
+    ports:
+      - "5432:5432"
+
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          "pg_isready -U travel_user -d travel_db"
+        ]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+
+  # ==============================================================
+  # REDIS
+  # ==============================================================
+
+  redis:
+    image: redis:7-alpine
+    container_name: tripai_redis
+    restart: unless-stopped
+
+    ports:
+      - "6379:6379"
+
+    volumes:
+      - redis_data:/data
+
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "redis-cli",
+          "ping"
+        ]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+
+  # ==============================================================
+  # FLIGHT MCP
+  # ==============================================================
+
+  flight-mcp:
+    build:
+      context: .
+      dockerfile: Dockerfile
+
+    container_name: tripai_flight_mcp
+    restart: unless-stopped
+
+    command:
+      [
+        "uv",
+        "run",
+        "python",
+        "app/mcp/servers/flight_server.py"
+      ]
+
+    ports:
+      - "8001:8001"
+
+    env_file:
+      - .env
+
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          "python -c \"import socket; s=socket.create_connection(('127.0.0.1',8001),3); s.close()\""
+        ]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+    depends_on:
+      - redis
+
+
+  # ==============================================================
+  # HOTEL MCP
+  # ==============================================================
+
+  hotel-mcp:
+    build:
+      context: .
+      dockerfile: Dockerfile
+
+    container_name: tripai_hotel_mcp
+    restart: unless-stopped
+
+    command:
+      [
+        "uv",
+        "run",
+        "python",
+        "app/mcp/servers/hotel_server.py"
+      ]
+
+    ports:
+      - "8002:8002"
+
+    env_file:
+      - .env
+
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          "python -c \"import socket; s=socket.create_connection(('127.0.0.1',8002),3); s.close()\""
+        ]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+    depends_on:
+      - redis
+
+
+  # ==============================================================
+  # TRIPAI API
+  # ==============================================================
+
+  tripai-api:
+    build:
+      context: .
+      dockerfile: Dockerfile
+
+    container_name: tripai_api
+    restart: unless-stopped
+
+    command:
+      [
+        "uv",
+        "run",
+        "uvicorn",
+        "app.main:app",
+        "--host",
+        "0.0.0.0",
+        "--port",
+        "8000"
+      ]
+
+    ports:
+      - "8000:8000"
+
+    env_file:
+      - .env
+
+    environment:
+      DATABASE_URL: postgresql+asyncpg://travel_user:${POSTGRES_PASSWORD}@postgres:5432/travel_db
+      REDIS_URL: redis://redis:6379/0
+      FLIGHT_MCP_URL: http://flight-mcp:8001/mcp
+      HOTEL_MCP_URL: http://hotel-mcp:8002/mcp
+
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "python",
+          "-c",
+          "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=3)"
+        ]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+      redis:
+        condition: service_healthy
+
+      flight-mcp:
+        condition: service_healthy
+
+      hotel-mcp:
+        condition: service_healthy
+
+
+  # ==============================================================
+  # STREAMLIT UI
+  # ==============================================================
+
+  streamlit:
+    build:
+      context: .
+      dockerfile: Dockerfile
+
+    container_name: tripai_streamlit
+    restart: unless-stopped
+
+    command:
+      [
+        "uv",
+        "run",
+        "streamlit",
+        "run",
+        "ui/app.py",
+        "--server.address",
+        "0.0.0.0",
+        "--server.port",
+        "8501",
+        "--server.headless",
+        "true"
+      ]
+
+    ports:
+      - "8501:8501"
+
+    environment:
+      TRIPAI_API_URL: http://tripai-api:8000
+
+    depends_on:
+      tripai-api:
+        condition: service_healthy
+
+
+# ================================================================
+# VOLUMES
+# ================================================================
+
+volumes:
+
+  postgres_data:
+
+  redis_data:

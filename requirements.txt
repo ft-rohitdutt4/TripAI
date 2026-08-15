@@ -1,0 +1,15 @@
+fastapi
+uvicorn
+pydantic
+pydantic-settings
+sqlalchemy
+asyncpg
+redis
+structlog
+pytest
+pytest-asyncio
+httpx
+streamlit
+Langchain
+alembic
+Langsmith

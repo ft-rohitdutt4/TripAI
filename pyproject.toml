@@ -1,0 +1,42 @@
+[project]
+name = "tripai"
+version = "0.1.0"
+description = "Production-grade multi-agent travel planning system"
+readme = "README.md"
+requires-python = ">=3.12,<3.13"
+
+dependencies = [
+    "alembic",
+    "asyncpg",
+    "fastapi",
+    "fastmcp",
+    "langchain>=1.3.14",
+    "langchain-openai>=1.4.3",
+    "langgraph>=1.2.10",
+    "pydantic",
+    "pydantic-settings",
+    "pywin32>=312; sys_platform == 'win32'",
+    "redis",
+    "sqlalchemy",
+    "structlog",
+    "uvicorn[standard]",
+    "streamlit",
+]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["app"]
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+pythonpath = ["."]
+
+[dependency-groups]
+dev = [
+    "httpx>=0.28.1",
+    "pytest>=9.1.1",
+    "pytest-asyncio>=1.4.0",
+]
